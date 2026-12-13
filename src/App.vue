@@ -416,7 +416,30 @@ onBeforeUnmount(() => {
   padding-left: var(--caret-x);
   font-size: clamp(2.25rem, 6vw, 4rem);
   line-height: 1.8;
-  mask-image: linear-gradient(to right, transparent, #000 15%, #000 80%, transparent);
+  background: rgb(var(--v-theme-background)); /* without this, sharp letters show through the blur */
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 85%, transparent);
+}
+
+/* Two layers of blur, so the words go further out of focus towards each edge. */
+.stage::before,
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.stage::before {
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to right, #000 12%, transparent 24%, transparent 68%, #000 82%);
+}
+
+.stage::after {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  mask-image: linear-gradient(to right, #000 4%, transparent 16%, transparent 78%, #000 94%);
 }
 
 .entrance {
