@@ -4,18 +4,21 @@ import HistoryDialog from './HistoryDialog.vue'
 import RacePlayers from './RacePlayers.vue'
 import RaceSetup from './RaceSetup.vue'
 import RoundStats from './RoundStats.vue'
+import SettingsDialog from './SettingsDialog.vue'
 import { useRace } from './useRace'
+import { FONTS, SIZES, TEXTS, useSettings } from './useSettings'
 import { useSound } from './useSound'
 import ViewOptions from './ViewOptions.vue'
 import WpmChart from './WpmChart.vue'
-import { randomWords } from './words'
 
-const WORD_COUNT = 25
-const BEST_KEY = 'typing-game-best-wpm'
+const RACE_MODE = 'words-25' // what the race server deals out
+const BESTS_KEY = 'typing-game-bests'
+const OLD_BEST_KEY = 'typing-game-best-wpm' // from before there were modes
 const HISTORY_KEY = 'typing-game-history'
-const HISTORY_LENGTH = 50 // rounds kept for the chart
+const HISTORY_LENGTH = 50 // rounds kept per mode
 
-const words = ref(randomWords(WORD_COUNT))
+const { settings, makeText } = useSettings()
+const words = ref(makeText())
 const entries = ref([]) // what was typed for each finished word
 const typed = ref('')
 const startedAt = ref(null)
@@ -23,8 +26,11 @@ const now = ref(0)
 const round = ref(0)
 const speeds = ref([]) // WPM after each finished word
 const historyOpen = ref(false)
+const settingsOpen = ref(false)
 const keys = ref({ total: 0, correct: 0 }) // every keystroke, including ones later fixed
-const best = ref(Number(localStorage.getItem(BEST_KEY)) || 0)
+const bests = ref(
+  JSON.parse(localStorage.getItem(BESTS_KEY)) ?? { [RACE_MODE]: Number(localStorage.getItem(OLD_BEST_KEY)) || 0 },
+)
 const isNewBest = ref(false)
 const history = ref(JSON.parse(localStorage.getItem(HISTORY_KEY)) ?? []) // newest first
 const focused = ref(false)
@@ -53,6 +59,18 @@ const view = computed(() => {
 })
 const locked = computed(() => !['solo', 'racing'].includes(view.value))
 const showWords = computed(() => !['setup', 'lobby'].includes(view.value))
+
+// Speeds are only comparable between rounds with the same kind and amount of text,
+// so bests and past results are kept separately for each mode.
+const mode = computed(() => (multiplayer.value ? RACE_MODE : `${settings.text}-${settings.length}`))
+const modeName = computed(() => {
+  const [text, length] = mode.value.split('-')
+  return `${TEXTS[text]}, ${length} words`
+})
+const best = computed(() => bests.value[mode.value] ?? 0)
+const inMode = (result) => (result.mode ?? RACE_MODE) === mode.value
+const modeHistory = computed(() => history.value.filter(inMode))
+const mustFix = computed(() => view.value === 'solo' && settings.fixMistakes)
 
 const finished = computed(() => entries.value.length === words.value.length)
 const isCorrect = (i) => entries.value[i] === words.value[i]
@@ -103,6 +121,9 @@ const message = computed(() => {
     return view.value === 'racing' ? 'Waiting for the others to finish.' : 'Press Enter to go again.'
   }
   if (!focused.value) return 'Click the words to start typing.'
+  if (mustFix.value && !words.value[entries.value.length].startsWith(typed.value)) {
+    return 'Backspace to fix the mistake.'
+  }
   if (startedAt.value === null) return 'The clock starts on your first letter. Press space after each word.'
   return `Word ${entries.value.length + 1} of ${words.value.length}`
 })
@@ -140,6 +161,11 @@ watch(typed, (value, previous) => {
     if (isRightKey(value, j)) keys.value.correct++
   }
 
+  if (mustFix.value && /\s$/.test(value) && entry !== words.value[index]) {
+    typed.value = entry // ignore the space and stay on this word
+    return
+  }
+
   const isLast = index === words.value.length - 1
   if (/\s$/.test(value) || (isLast && entry === words.value[index])) {
     entries.value.push(entry)
@@ -164,6 +190,7 @@ function startClock() {
 watch(view, async (current) => {
   if (current === 'countdown') {
     historyOpen.value = false
+    settingsOpen.value = false
     newRound(room.value.words)
     await nextTick()
     field.value.focus()
@@ -199,23 +226,30 @@ async function copyLink() {
 function saveBest() {
   if (wpm.value <= best.value) return
   isNewBest.value = best.value > 0
-  best.value = wpm.value
-  localStorage.setItem(BEST_KEY, best.value)
+  bests.value[mode.value] = wpm.value
+  localStorage.setItem(BESTS_KEY, JSON.stringify(bests.value))
 }
 
 function saveToHistory() {
   const { wpm, accuracy, correct, total, seconds } = result.value
-  history.value = [{ date: Date.now(), wpm, accuracy, correct, total, seconds }, ...history.value].slice(0, HISTORY_LENGTH)
+  const entry = { date: Date.now(), mode: mode.value, wpm, accuracy, correct, total, seconds }
+  const others = history.value.filter((result) => !inMode(result))
+  history.value = [entry, ...modeHistory.value.slice(0, HISTORY_LENGTH - 1), ...others]
   localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value))
 }
 
 function restart() {
-  newRound(randomWords(WORD_COUNT))
+  newRound(makeText())
   field.value.focus()
 }
 
-// Closing previous results puts the cursor back in the words.
-watch(historyOpen, async (isOpen) => {
+// Changing the text or word count deals a new round straight away.
+watch(() => [settings.text, settings.length], () => {
+  if (view.value === 'solo') newRound(makeText())
+})
+
+// Closing a dialog puts the cursor back in the words.
+watch(() => historyOpen.value || settingsOpen.value, async (isOpen) => {
   await nextTick()
   if (!isOpen && showWords.value) field.value.focus()
 })
@@ -262,12 +296,19 @@ function cursorToEnd() {
   field.value.setSelectionRange(typed.value.length, typed.value.length)
 }
 
-watch([words, entries, typed], follow, { deep: true, flush: 'post' })
+const textStyle = computed(() => ({
+  fontFamily: FONTS[settings.font].family,
+  '--text-scale': SIZES[settings.size].scale,
+}))
+
+watch([words, entries, typed, textStyle], follow, { deep: true, flush: 'post' })
 
 onMounted(async () => {
   if (showWords.value) field.value.focus()
   resizeObserver = new ResizeObserver(follow)
   resizeObserver.observe(stage.value)
+  // Letter widths change when a font arrives, so line up with the caret again.
+  document.fonts.addEventListener('loadingdone', follow)
   await document.fonts.ready
   await nextTick()
   follow()
@@ -276,14 +317,16 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   clearInterval(timer)
   resizeObserver?.disconnect()
+  document.fonts.removeEventListener('loadingdone', follow)
 })
 </script>
 
 <template>
   <v-app>
     <v-main>
-      <ViewOptions @picked="showWords && field.focus()" @history="historyOpen = true" />
-      <HistoryDialog v-model="historyOpen" :history="history" />
+      <ViewOptions @picked="showWords && field.focus()" @history="historyOpen = true" @settings="settingsOpen = true" />
+      <HistoryDialog v-model="historyOpen" :history="modeHistory" :mode-name="modeName" />
+      <SettingsDialog v-model="settingsOpen" :can-race="canRace" />
       <div class="game">
         <h1 class="wpm">
           <template v-if="view === 'setup'"><span class="wpm-number">Race</span></template>
@@ -292,7 +335,7 @@ onBeforeUnmount(() => {
           <template v-else><span class="wpm-number">{{ wpm }}</span> WPM</template>
         </h1>
 
-        <div v-show="showWords" ref="stage" class="stage" :class="{ focused, idle: startedAt === null }">
+        <div v-show="showWords" ref="stage" class="stage" :class="{ focused, idle: startedAt === null }" :style="textStyle">
           <div :key="round" class="entrance">
             <p ref="line" class="line" :style="{ transform: `translateX(${-offset}px)` }">
               <template v-for="(word, i) in words" :key="i">
@@ -348,7 +391,9 @@ onBeforeUnmount(() => {
           <RacePlayers v-if="room" :room="room" />
           <div class="actions">
             <template v-if="view === 'solo'">
-              <v-btn color="primary" variant="flat" size="large" @click="restart">New words</v-btn>
+              <v-btn color="primary" variant="flat" size="large" @click="restart">
+                {{ settings.text === 'sentences' ? 'New sentences' : 'New words' }}
+              </v-btn>
               <v-btn v-if="canRace" color="primary" variant="outlined" size="large" @click="multiplayer = true">Multiplayer</v-btn>
             </template>
             <template v-else>
@@ -370,6 +415,10 @@ onBeforeUnmount(() => {
           <WpmChart v-if="result" title="WPM as you typed" :points="result.points" class="round-chart" />
         </div>
 
+
+        <footer class="contact">
+          <a href="mailto:cam@camerondahl.com">cam@camerondahl.com</a>
+        </footer>
       </div>
     </v-main>
   </v-app>
@@ -414,7 +463,7 @@ onBeforeUnmount(() => {
   position: relative;
   overflow: hidden;
   padding-left: var(--caret-x);
-  font-size: clamp(2.25rem, 6vw, 4rem);
+  font-size: calc(clamp(2.25rem, 6vw, 4rem) * var(--text-scale));
   line-height: 1.8;
   background: rgb(var(--v-theme-background)); /* without this, sharp letters show through the blur */
   mask-image: linear-gradient(to right, transparent, #000 12%, #000 85%, transparent);
@@ -545,6 +594,17 @@ onBeforeUnmount(() => {
   width: 100%;
   max-width: 32rem;
   margin-top: 12px;
+}
+
+.contact {
+  margin-top: auto; /* sits at the bottom of the window, or below the stats when they're taller */
+  padding-inline: var(--caret-x) 24px;
+  font-size: 0.875rem;
+}
+
+.contact a {
+  color: inherit;
+  text-underline-offset: 3px;
 }
 
 .message {

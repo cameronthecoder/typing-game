@@ -1,13 +1,16 @@
 <script setup>
-import { mdiClose } from '@mdi/js'
 import { computed } from 'vue'
+import AppDialog from './AppDialog.vue'
 import { dateFormat, formatTime } from './format'
 import StatList from './StatList.vue'
 import WpmChart from './WpmChart.vue'
 
 const TABLE_LENGTH = 10
 
-const props = defineProps({ history: { type: Array, required: true } }) // newest first
+const props = defineProps({
+  history: { type: Array, required: true }, // newest first
+  modeName: { type: String, required: true },
+})
 const open = defineModel({ type: Boolean })
 
 function average(key) {
@@ -26,64 +29,43 @@ const points = computed(() =>
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="680" scrollable aria-labelledby="history-title">
-    <v-card rounded="lg">
-      <header class="header">
-        <h2 id="history-title">Previous results</h2>
-        <v-btn :icon="mdiClose" variant="text" aria-label="Close previous results" @click="open = false" />
-      </header>
-      <v-card-text class="content">
-        <p v-if="!history.length" class="empty">Finish a round and your results will show up here.</p>
-        <template v-else>
-          <StatList :stats="averages" class="averages" />
-          <WpmChart
-            v-if="history.length > 1"
-            :title="`WPM over your last ${history.length} rounds`"
-            :points="points"
-          />
-          <v-table density="comfortable" class="results">
-            <thead>
-              <tr>
-                <th scope="col">Played</th>
-                <th scope="col" class="number">WPM</th>
-                <th scope="col" class="number">Accuracy</th>
-                <th scope="col" class="number words-column">Words</th>
-                <th scope="col" class="number">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="result in history.slice(0, TABLE_LENGTH)" :key="result.date">
-                <td>{{ dateFormat.format(result.date) }}</td>
-                <td class="number"><strong>{{ result.wpm }}</strong></td>
-                <td class="number">{{ result.accuracy }}%</td>
-                <td class="number words-column">{{ result.correct }}/{{ result.total }}</td>
-                <td class="number">{{ formatTime(result.seconds) }}</td>
-              </tr>
-            </tbody>
-          </v-table>
-        </template>
-      </v-card-text>
-    </v-card>
-  </v-dialog>
+  <AppDialog v-model="open" title="Previous results">
+    <p class="mode">{{ modeName }}</p>
+    <p v-if="!history.length" class="empty">Finish a round and your results will show up here.</p>
+    <template v-else>
+      <StatList :stats="averages" class="averages" />
+      <WpmChart
+        v-if="history.length > 1"
+        :title="`WPM over your last ${history.length} rounds`"
+        :points="points"
+      />
+      <v-table density="comfortable" class="results">
+        <thead>
+          <tr>
+            <th scope="col">Played</th>
+            <th scope="col" class="number">WPM</th>
+            <th scope="col" class="number">Accuracy</th>
+            <th scope="col" class="number words-column">Words</th>
+            <th scope="col" class="number">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="result in history.slice(0, TABLE_LENGTH)" :key="result.date">
+            <td>{{ dateFormat.format(result.date) }}</td>
+            <td class="number"><strong>{{ result.wpm }}</strong></td>
+            <td class="number">{{ result.accuracy }}%</td>
+            <td class="number words-column">{{ result.correct }}/{{ result.total }}</td>
+            <td class="number">{{ formatTime(result.seconds) }}</td>
+          </tr>
+        </tbody>
+      </v-table>
+    </template>
+  </AppDialog>
 </template>
 
 <style scoped>
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 12px 0 24px;
-}
-
-.header h2 {
-  font-size: 1.5rem;
-  font-weight: 700;
-}
-
-.content {
-  padding: 12px 24px 24px;
-  font-size: 1rem;
-  letter-spacing: normal;
+.mode {
+  margin: 0 0 20px;
 }
 
 .averages {

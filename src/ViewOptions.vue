@@ -1,12 +1,14 @@
 <script setup>
-import { mdiChartLine, mdiCheck, mdiPaletteOutline, mdiVolumeHigh, mdiVolumeOff, mdiWeatherNight, mdiWhiteBalanceSunny } from '@mdi/js'
+import {
+  mdiChartLine, mdiCheck, mdiCogOutline, mdiPaletteOutline, mdiVolumeHigh, mdiVolumeOff, mdiWeatherNight, mdiWhiteBalanceSunny,
+} from '@mdi/js'
 import { computed, watch } from 'vue'
 import { useTheme } from 'vuetify'
 import { PALETTES } from './palettes'
 import { useAppearance } from './useAppearance'
 import { useSound } from './useSound'
 
-const emit = defineEmits(['picked', 'history'])
+const emit = defineEmits(['picked', 'history', 'settings'])
 
 const sound = useSound()
 const theme = useTheme()
@@ -85,6 +87,14 @@ watch(themeName, (name) => {
       variant="text"
       color="primary"
       @click="toggleMode"
+    />
+    <v-btn
+      :icon="mdiCogOutline"
+      aria-label="Settings"
+      title="Settings"
+      variant="text"
+      color="primary"
+      @click="emit('settings')"
     />
   </div>
 </template>
