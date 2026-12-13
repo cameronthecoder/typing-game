@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#E4EEEA" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123B36'/><rect x='14' y='7' width='4' height='18' fill='%23A9CDB8'/></svg>" />
+    <script>
+      // Paint the right background before the app loads, so it doesn't flash white.
+      const theme = localStorage.getItem('typing-game-theme')
+      const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
+      const backgrounds = JSON.parse(localStorage.getItem('typing-game-backgrounds')) ?? { light: '#E4EEEA', dark: '#123B36' }
+      document.documentElement.style.background = dark ? backgrounds.dark : backgrounds.light
+    </script>
+    <title>Typing game</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

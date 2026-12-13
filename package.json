@@ -1,0 +1,24 @@
+{
+  "name": "typing-game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:pages": "vite build --mode pages --base ./",
+    "preview": "vite preview",
+    "start": "vite build && vite preview --host"
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
+    "@mdi/js": "^7.4.47",
+    "vue": "^3.5.47",
+    "vuetify": "^4.4.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.2",
+    "vite-plugin-vuetify": "^2.1.3"
+  }
+}
